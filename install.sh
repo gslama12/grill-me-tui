@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs /grill from this clone: symlinks the hook, TUI and skill into the Claude Code config
+# Installs /grill and /grill-docs from this clone: symlinks the hook, TUI and skills into the Claude Code config
 # dir (${CLAUDE_CONFIG_DIR:-~/.claude}) and adds the Stop hook to its settings.json.
 # Safe to run again, e.g. after moving the clone. Undo with ./uninstall.sh.
 set -eu
@@ -38,13 +38,20 @@ link() {
 bun "$repo/scripts/settings.ts" install "$config/settings.json" "$config/grill/hook.sh"
 link "$config/grill" "$repo/grill"
 link "$config/skills/grill" "$repo/skills/grill"
+link "$config/skills/grill-docs" "$repo/skills/grill-docs"
 link "$bin/grill" "$repo/grill/tui.ts"
 
 warned=
 if [ ! -f "$config/skills/grilling/SKILL.md" ] && [ ! -f "$HOME/.agents/skills/grilling/SKILL.md" ]; then
   echo
-  echo "warning: the grilling skill, which /grill builds on, is not installed. Install it with:"
+  echo "warning: the grilling skill, which /grill and /grill-docs build on, is not installed. Install it with:"
   echo "  npx skills add mattpocock/skills --skill grilling -g -a claude-code -y"
+  warned=1
+fi
+if [ ! -f "$config/skills/domain-modeling/SKILL.md" ] && [ ! -f "$HOME/.agents/skills/domain-modeling/SKILL.md" ]; then
+  echo
+  echo "warning: the domain-modeling skill is not installed. Only /grill-docs needs it. Install it with:"
+  echo "  npx skills add mattpocock/skills --skill domain-modeling -g -a claude-code -y"
   warned=1
 fi
 # The plugin brings its own Stop hook: with both, two hooks would answer every round. Claude Code
@@ -70,5 +77,5 @@ esac
 
 echo
 echo "grill is installed${warned:+ (see the warnings above)}. Next steps:"
-echo "  1. Restart Claude Code, or start a new session, so it loads the hook and the skill."
-echo "  2. Type /grill followed by the plan or design you want to be grilled on."
+echo "  1. Restart Claude Code, or start a new session, so it loads the hook and the skills."
+echo "  2. Type /grill (or /grill-docs, to also write docs) followed by the plan or design to grill."

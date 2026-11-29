@@ -25,6 +25,7 @@ unlink_ours() {
 
 unlink_ours "$config/grill"
 unlink_ours "$config/skills/grill"
+unlink_ours "$config/skills/grill-docs"
 unlink_ours "$HOME/.local/bin/grill"
 
 if command -v bun >/dev/null 2>&1; then
