@@ -26,6 +26,20 @@ if ! command -v bun >/dev/null 2>&1; then
   echo "  (see https://bun.sh)" >&2
   exit 1
 fi
+# A clone that is, or is inside, a path to be linked would be moved aside and linked to itself.
+dir=$repo
+while :; do
+  for target in "$config/grill" "$config/skills/grill" "$config/skills/grill-docs" "$bin/grill"; do
+    if [ ! -L "$target" ] && [ "$dir" -ef "$target" ]; then
+      echo "error: this clone ($repo) is in the way: install.sh puts a link at $target." >&2
+      echo "Nothing was changed. Move the clone elsewhere, e.g. to ~/.local/share/grill-me-tui, and run" >&2
+      echo "install.sh from there." >&2
+      exit 1
+    fi
+  done
+  [ "$dir" = / ] && break
+  dir=$(dirname "$dir")
+done
 mkdir -p "$config"
 config=$(cd "$config" && pwd)
 
