@@ -12,6 +12,12 @@ You need [Claude Code](https://claude.com/claude-code), [Bun](https://bun.sh) an
 npx skills add mattpocock/skills --skill grilling -g -a claude-code -y
 ```
 
+Optional, only for `/grill-docs`, the `domain-modeling` skill:
+
+```sh
+npx skills add mattpocock/skills --skill domain-modeling -g -a claude-code -y
+```
+
 Then pick **one** of the two options (not both, or the hook runs twice).
 
 **Option 1: install script** (command: `/grill`)
@@ -21,7 +27,7 @@ git clone https://github.com/gslama12/grill-me-tui ~/.local/share/grill-me-tui  
 ~/.local/share/grill-me-tui/install.sh
 ```
 
-It links the skill and hook into `~/.claude`, merges the hook into `settings.json` (with a backup) and puts a `grill` command in `~/.local/bin`. Update with `git pull`; uninstall with `~/.local/share/grill-me-tui/uninstall.sh`.
+It links the skills and hook into `~/.claude`, merges the hook into `settings.json` (with a backup) and puts a `grill` command in `~/.local/bin`. Update with `git pull`; uninstall with `~/.local/share/grill-me-tui/uninstall.sh`.
 
 **Option 2: Claude Code plugin** (command: `/grill:grill`)
 
@@ -39,6 +45,7 @@ Uninstall with `/plugin uninstall grill@grill-me-tui`.
 
 Start a new Claude Code session and type `/grill <topic>` (or `/grill:grill <topic>` with the plugin), at the start of a message or anywhere in it. `/grill-me` stays the chat version.
 
+`/grill-docs <topic>` (plugin: `/grill:grill-docs`) is the same interview for `grill-with-docs`: it also writes your glossary (`GLOSSARY.md`) and ADRs as decisions settle.
 
 ## Environments
 
@@ -54,7 +61,7 @@ Start a new Claude Code session and type `/grill <topic>` (or `/grill:grill <top
 
 ## How it works
 
-- `/grill` is a skill that runs `grilling`, but has Claude end each round with a JSON block of questions.
+- `/grill` is a skill that runs `grilling` (`/grill-docs` adds `domain-modeling`), but has Claude end each round with a JSON block of questions.
 - A Stop hook, added by `install.sh` or the plugin, reads that block when Claude finishes its message.
 - The hook opens the TUI (a Bun script) in a split below Claude's pane, or uses a `grill` you already started in another terminal.
 - Hook and TUI talk over a Unix socket in `/tmp/claude-grill`: questions go in, your answers come back.
