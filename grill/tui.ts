@@ -27,6 +27,8 @@ type Item = {
 let mode: "waiting" | "question" | "summary" = "waiting";
 let items: Item[] = [];
 let answers: string[] = [];
+// Whether the user has edited an answer; until then, typing replaces its prefill.
+let touched: boolean[] = [];
 let index = 0;
 let roundNo = 0;
 let client: Socket | null = null;
@@ -70,6 +72,7 @@ function startRound(round: Round) {
     kind: "extra",
   });
   answers = items.map((item) => item.prefill);
+  touched = items.map(() => false);
   index = 0;
   mode = "question";
   render();
@@ -255,9 +258,17 @@ function onKey(key: string) {
   } else if (mode === "question" && !key.startsWith("\x1b")) {
     // Typed or pasted text, a character at a time: pasted line breaks become spaces.
     for (const char of key.replace(/\r\n/g, " ")) {
-      if (char === "\x7f" || char === "\b") answers[index] = answers[index].slice(0, -1);
-      else if (char === "\r" || char === "\n") answers[index] += " ";
-      else if (char >= " ") answers[index] += char;
+      const erase = char === "\x7f" || char === "\b";
+      const newline = char === "\r" || char === "\n";
+      if (!erase && !newline && char < " ") continue;
+      if (!touched[index]) {
+        if (newline) continue;
+        answers[index] = "";
+        touched[index] = true;
+      }
+      // Backspace removes a whole code point, so an emoji doesn't leave half of itself behind.
+      if (erase) answers[index] = Array.from(answers[index]).slice(0, -1).join("");
+      else answers[index] += newline ? " " : char;
     }
   }
   render();
