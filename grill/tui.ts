@@ -3,9 +3,9 @@
 // hook. Opened by the hook with --session for one Claude session, it closes when grilling ends.
 // Started by hand as `grill`, it serves every session and keeps running.
 import { connect, createServer, type Socket } from "node:net";
-import { mkdirSync, statSync, unlinkSync } from "node:fs";
+import { statSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { SOCKET_DIR, socketPath, type Round } from "./shared.ts";
+import { ensureSocketDir, socketPath, type Round } from "./shared.ts";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -290,7 +290,12 @@ function quit(code = 0, note?: string): never {
 // A bug must not leave the terminal hidden-cursor and raw, the socket behind, or Claude's pane unfocused.
 process.on("uncaughtException", (error) => quit(1, `grill: ${error?.stack ?? error}`));
 
-mkdirSync(SOCKET_DIR, { recursive: true });
+try {
+  ensureSocketDir();
+} catch (error) {
+  console.error(`grill: ${(error as Error).message}`);
+  process.exit(1);
+}
 // Another TUI answering on this path keeps it: this one exits. A socket nobody answers on is left over.
 const taken = await new Promise<boolean>((resolve) => {
   const probe = connect(path);

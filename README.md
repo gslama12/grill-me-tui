@@ -64,5 +64,5 @@ Start a new Claude Code session and type `/grill <topic>` (or `/grill:grill <top
 - `/grill` is a skill that runs `grilling` (`/grill-docs` adds `domain-modeling`), but has Claude end each round with a JSON block of questions.
 - A Stop hook, added by `install.sh` or the plugin, reads that block when Claude finishes its message.
 - The hook opens the TUI (a Bun script) in a split below Claude's pane, or uses a `grill` you already started in another terminal.
-- Hook and TUI talk over a Unix socket in `/tmp/claude-grill`: questions go in, your answers come back.
+- Hook and TUI talk over a Unix socket in `/tmp/claude-grill-<your user id>`, a directory only you can access: questions go in, your answers come back.
 - The hook returns the answers to Claude, which writes the next round; when there are no more questions, the TUI closes and Claude sums up in chat.

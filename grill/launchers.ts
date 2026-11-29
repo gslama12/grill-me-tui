@@ -3,8 +3,9 @@
 // terminal is detected and whose CLI works is used; one that fails returns false, so the hook
 // can fall back to the markdown format. Adding a terminal is one more entry in `launchers`.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { SOCKET_DIR } from "./shared.ts";
+import { randomUUID } from "node:crypto";
+import { rmSync, writeFileSync } from "node:fs";
+import { ensureSocketDir, SOCKET_DIR } from "./shared.ts";
 
 export type Launcher = {
   name: string;
@@ -131,10 +132,12 @@ end run`,
       ]);
       // iTerm2 runs the command without a shell or the user's environment, and splits it on
       // spaces: a script file holds the quoted argv, so paths with spaces still work.
-      mkdirSync(SOCKET_DIR, { recursive: true });
-      const script = `${SOCKET_DIR}/launch-${process.pid}.sh`;
-      writeFileSync(script, `rm -f ${shellQuote([script])}\nexec ${shellQuote([...tui, ...back])}\n`);
-      return run("/usr/bin/osascript", [
+      ensureSocketDir();
+      const script = `${SOCKET_DIR}/launch-${randomUUID()}.sh`;
+      // "wx": only ever a new file, never through a symlink.
+      const content = `rm -f ${shellQuote([script])}\nexec ${shellQuote([...tui, ...back])}\n`;
+      writeFileSync(script, content, { flag: "wx", mode: 0o600 });
+      const opened = run("/usr/bin/osascript", [
         "-e", `${ITERM_FIND}
 on run argv
   set found to findSession(item 1 of argv)
@@ -151,6 +154,9 @@ end run`,
         id,
         `/bin/sh ${script}`,
       ]);
+      // The script removes itself, but only if it runs.
+      if (!opened) rmSync(script, { force: true });
+      return opened;
     },
   },
 ];

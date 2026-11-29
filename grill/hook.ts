@@ -6,7 +6,7 @@
 import { connect, type Socket } from "node:net";
 import { existsSync, unlinkSync } from "node:fs";
 import { launch } from "./launchers.ts";
-import { socketPath, type Round } from "./shared.ts";
+import { ensureSocketDir, socketPath, type Round } from "./shared.ts";
 
 const input = await Bun.stdin.json().catch(() => ({}));
 const session = String(input.session_id ?? "").replace(/[^A-Za-z0-9-]/g, "");
@@ -94,6 +94,11 @@ async function typedGrill(): Promise<boolean> {
 // session is done, so it stops waiting for a next round. Only for /grill and /grill-docs sessions, since every
 // other session's Stop passes through here too.
 if (!source) {
+  try {
+    ensureSocketDir();
+  } catch {
+    process.exit(0); // nothing in there can be trusted, so there is no TUI to close
+  }
   const own = await tryConnect(socketPath(session));
   const socket = own ?? (existsSync(socketPath("any")) && (await typedGrill()) ? await tryConnect(socketPath("any")) : null);
   socket?.end(JSON.stringify({ type: "close" }) + "\n");
@@ -143,6 +148,15 @@ async function ask(socket: Socket | null): Promise<Reply | null | undefined> {
   const reply = await readReply(socket);
   socket.destroy();
   return reply;
+}
+
+try {
+  ensureSocketDir();
+} catch (error) {
+  keepGoing(
+    `The grill TUI's socket directory is not safe to use: ${(error as Error).message}. Tell the user this. Then ` +
+      "ask this round again in the grilling skill's markdown format, and keep that format for the rest of the session.",
+  );
 }
 
 const busy = (reply: Reply | null | undefined) => reply?.type === "busy";
