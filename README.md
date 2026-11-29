@@ -29,6 +29,9 @@ git clone https://github.com/gslama12/grill-me-tui ~/.local/share/grill-me-tui  
 
 It links the skills and hook into `~/.claude`, merges the hook into `settings.json` (with a backup) and puts a `grill` command in `~/.local/bin`. Update with `git pull`; uninstall with `~/.local/share/grill-me-tui/uninstall.sh`.
 
+- Uninstall before deleting the clone, or its Stop hook fails in every session.
+- After moving the clone, run `install.sh` again from its new place.
+
 **Option 2: Claude Code plugin** (command: `/grill:grill`)
 
 ```
