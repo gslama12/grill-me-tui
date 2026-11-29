@@ -2,8 +2,18 @@
 # Removes what ./install.sh added: the symlinks that point into this clone, the grill Stop hook
 # and CLAUDE_CODE_STOP_HOOK_BLOCK_CAP (only if it is still "200"). Safe to run again.
 set -eu
+CDPATH=
 
-repo=$(cd "$(dirname "$0")" && pwd -P)
+# The clone this script is in, also when run through a symlink to it.
+script=$0
+while [ -L "$script" ]; do
+  to=$(readlink "$script")
+  case $to in
+    /*) script=$to ;;
+    *) script=$(dirname "$script")/$to ;;
+  esac
+done
+repo=$(cd "$(dirname "$script")" && pwd -P)
 config=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 if [ -d "$config" ]; then config=$(cd "$config" && pwd); fi
 

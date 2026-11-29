@@ -3,8 +3,18 @@
 # dir (${CLAUDE_CONFIG_DIR:-~/.claude}) and adds the Stop hook to its settings.json.
 # Safe to run again, e.g. after moving the clone. Undo with ./uninstall.sh.
 set -eu
+CDPATH=
 
-repo=$(cd "$(dirname "$0")" && pwd -P)
+# The clone this script is in, also when run through a symlink to it.
+script=$0
+while [ -L "$script" ]; do
+  to=$(readlink "$script")
+  case $to in
+    /*) script=$to ;;
+    *) script=$(dirname "$script")/$to ;;
+  esac
+done
+repo=$(cd "$(dirname "$script")" && pwd -P)
 config=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 bin=$HOME/.local/bin
 stamp=$(date +%Y%m%d-%H%M%S)
