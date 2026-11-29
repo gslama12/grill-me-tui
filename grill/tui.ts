@@ -177,17 +177,29 @@ function render() {
 
   if (mode === "summary") {
     const footer = [separator(), PAD + darker("⏎ send to Claude · ← back · esc talk in chat")];
-    const shown = (item: Item, i: number) => {
+    // An answer as plain text, and the color of one that isn't an answer.
+    const shown = (item: Item, i: number): [string, (s: string) => string] => {
       const answer = resolve(item, answers[i]);
-      if (item.kind === "extra") return extraNote(answer) ?? darker("nothing");
-      return answer ?? yellow("unanswered");
+      const plain = (s: string) => s;
+      if (item.kind === "extra") {
+        const note = extraNote(answer);
+        return note ? [note, plain] : ["nothing", darker];
+      }
+      return answer ? [answer, plain] : ["unanswered", yellow];
     };
     const top = fitHeader(`grill · round ${roundNo} · summary`, height - footer.length - items.length, 1);
     const room = height - top.length - footer.length;
-    // Three rows per answer when there's room, else one row each, else cut.
-    let body = items.flatMap((item, i) => [PAD + bold(item.title), `${PAD}  ${shown(item, i)}`, ""]);
+    // Each answer in full under its title when there's room, else one row each, else cut.
+    let body = items.flatMap((item, i) => {
+      const [text, paint] = shown(item, i);
+      return [PAD + bold(item.title), ...wrap(text, width() - 2).map((line) => `${PAD}  ${paint(line)}`), ""];
+    });
     if (body.length > room) {
-      body = items.map((item, i) => `${PAD}${bold(item.title)}: ${shown(item, i)}`);
+      body = items.map((item, i) => {
+        const [text, paint] = shown(item, i);
+        const [first, ...rest] = wrap(text, Math.max(1, width() - item.title.length - 4));
+        return `${PAD}${bold(item.title)}: ${paint(first)}${rest.length ? " …" : ""}`;
+      });
       body = cut(body, room);
     }
     return write("\x1b[?25l" + [...top, ...body, ...footer].join("\n"));
