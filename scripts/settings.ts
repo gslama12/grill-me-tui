@@ -7,7 +7,7 @@
 //
 // The file is rewritten (2-space indent, trailing newline) only when its content changes, after
 // copying it to settings.json.bak.<timestamp>. Invalid JSON aborts with the file untouched.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 const CAP_KEY = "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP";
@@ -131,6 +131,12 @@ if (unchanged) {
   console.log(`settings: ${file} already up to date`);
 } else {
   if (original !== null) {
+    try {
+      accessSync(file, constants.W_OK);
+    } catch {
+      console.error(`error: ${file} is not writable. Make it writable and run again; nothing was changed.`);
+      process.exit(1);
+    }
     const d = new Date();
     const two = (n: number) => String(n).padStart(2, "0");
     const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
