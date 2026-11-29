@@ -3,9 +3,9 @@
 // hook. Opened by the hook with --session for one Claude session, it closes when grilling ends.
 // Started by hand as `grill`, it serves every session and keeps running.
 import { createServer, type Socket } from "node:net";
-import { mkdirSync, unlinkSync } from "node:fs";
+import { unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { SOCKET_DIR, socketPath, type Round } from "./shared.ts";
+import { ensureSocketDir, socketPath, type Round } from "./shared.ts";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -276,7 +276,12 @@ function quit(): never {
   process.exit(0);
 }
 
-mkdirSync(SOCKET_DIR, { recursive: true });
+try {
+  ensureSocketDir();
+} catch (error) {
+  console.error(`grill: ${(error as Error).message}`);
+  process.exit(1);
+}
 try {
   unlinkSync(path);
 } catch {}

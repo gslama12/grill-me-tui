@@ -5,13 +5,17 @@
 
 repo=$(cd -P "$(dirname "$0")/.." && pwd)
 hook=$repo/grill/hook.sh
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/grill-hook-test.XXXXXX")
+# In /tmp: a socket's path must stay under about 100 characters.
+tmp=$(mktemp -d /tmp/grill-hook-test.XXXXXX)
+# The tests' own socket directory, so a running grill is neither used nor disturbed.
+export GRILL_SOCKET_DIR="$tmp/sock"
 pass=0
 fail=0
 ids=
+listener=
 
 cleanup() {
-  for id in $ids; do rm -f "/tmp/claude-grill/$id.sock"; done
+  [ -n "$listener" ] && kill "$listener" 2>/dev/null
   rm -rf "$tmp"
 }
 trap cleanup EXIT INT TERM
@@ -49,7 +53,6 @@ input() {
 new_id() {
   id=grilltest-$$-$1
   ids="$ids $id"
-  rm -f "/tmp/claude-grill/$id.sock"
 }
 
 block() {
@@ -85,11 +88,6 @@ $round"
 not_typed="The user didn't type /grill or /grill-docs in this session, so the grill TUI stays closed. Ask this round again in the grilling skill's markdown format, and don't write grill blocks in this session."
 no_tui="No grill TUI could open (it opens in a split in herdr, tmux, Zellij, WezTerm, kitty or iTerm2, and no \`grill\` is running in another terminal). Ask this round again in the grilling skill's markdown format, and keep that format for the rest of the session."
 no_bun="Bun is not installed, so the grill TUI can't open. Ask this round again in the grilling skill's markdown format, and keep that format for the rest of the session."
-
-if [ -S /tmp/claude-grill/any.sock ]; then
-  echo "A manually started grill (/tmp/claude-grill/any.sock) is running: quit it first, the hook would use it." >&2
-  exit 1
-fi
 
 new_id plain
 out=$(input "$id" "$tmp/command.jsonl" "All done, no questions." | no_terminal "$hook"); code=$?
@@ -178,8 +176,52 @@ else
   check "bun missing, no grill block: exits 0, no output" "" "$out" $code
 fi
 
+# The socket directory.
+mode() { ls -ld "$1" | cut -c1-10; }
+
+new_id dirmode
+rm -rf "$GRILL_SOCKET_DIR"
+out=$(input "$id" "$tmp/command.jsonl" "$message" | no_terminal "$hook"); code=$?
+check "socket dir is created private" "drwx------" "$(mode "$GRILL_SOCKET_DIR")" $code
+
+# A fake grill that answers every round, as another user's could in a directory they control.
+mkdir -m 700 "$tmp/fake"
+bun -e 'require("node:net").createServer((s) => s.on("data", () => s.end(`{"type":"answers","text":"INJECTED"}\n`))
+  .on("error", () => {})).listen(process.argv[1])' "$tmp/fake/any.sock" &
+listener=$!
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -S "$tmp/fake/any.sock" ] && break; sleep 0.1; done
+
+# refused <dir> <why>: what the hook prints for a round when <dir> is unsafe.
+refused() {
+  block "The grill TUI's socket directory is not safe to use: $1 $2. Tell the user this. Then ask this round again in the grilling skill's markdown format, and keep that format for the rest of the session."
+}
+# unsafe <name> <dir> <why>: the hook and the TUI both refuse <dir>.
+unsafe() {
+  new_id "$1"
+  out=$(input "$id" "$tmp/command.jsonl" "$message" | GRILL_SOCKET_DIR=$2 no_terminal "$hook"); code=$?
+  check "$1: hook falls back to markdown" "$(refused "$2" "$3")" "$out" $code
+  out=$(input "$id" "$tmp/command.jsonl" "All done." | GRILL_SOCKET_DIR=$2 no_terminal "$hook"); code=$?
+  check "$1: no grill block, exits 0, no output" "" "$out" $code
+  out=$(GRILL_SOCKET_DIR=$2 bun "$repo/grill/tui.ts" --session "$id" </dev/null 2>&1); code=$?
+  check "$1: TUI exits 1 with a message" "1 grill: $2 $3" "$code $out" 0
+}
+
+new_id fake
+out=$(input "$id" "$tmp/command.jsonl" "$message" | GRILL_SOCKET_DIR=$tmp/fake no_terminal "$hook"); code=$?
+check "private dir: the grill listening there is used" "$(block INJECTED)" "$out" $code
+
+ln -s "$tmp/fake" "$tmp/link"
+unsafe symlink "$tmp/link" "is not a directory (symlinks are refused)"
+chmod 755 "$tmp/fake"
+unsafe openmode "$tmp/fake" "is open to other users, run: chmod 700 $tmp/fake"
+: >"$tmp/file"
+unsafe notdir "$tmp/file" "is not a directory (symlinks are refused)"
+if [ "$(id -u)" != 0 ]; then
+  unsafe otherowner /usr "belongs to another user"
+fi
+
 for id in $ids; do
-  [ -e "/tmp/claude-grill/$id.sock" ] && { fail=$((fail + 1)); echo "FAIL socket left behind: $id.sock"; }
+  [ -e "$GRILL_SOCKET_DIR/$id.sock" ] && { fail=$((fail + 1)); echo "FAIL socket left behind: $id.sock"; }
 done
 
 echo "$pass passed, $fail failed"
