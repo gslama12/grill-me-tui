@@ -67,10 +67,13 @@ printf '%s\n' '{"type":"attachment","attachment":{"type":"skill_mention","skillN
 # The same two forms when installed as a plugin, and lookalikes that must not count.
 printf '%s\n' '{"type":"user","message":{"role":"user","content":"<command-message>grill:grill</command-message>\n<command-name>/grill:grill</command-name>\n<command-args>the cache</command-args>"}}' >"$tmp/plugin-command.jsonl"
 printf '%s\n' '{"type":"attachment","attachment":{"type":"skill_mention","skillName":"grill:grill"}}' >"$tmp/plugin-mention.jsonl"
-for name in grill-me grill:grill-me other:grill; do
+for name in grill-me grill:grill-me other:grill grill-with-docs grill-docsx grill:grill-docsx; do
   printf '{"type":"user","message":{"role":"user","content":"<command-name>/%s</command-name>"}}\n' "$name"
   printf '{"type":"attachment","attachment":{"type":"skill_mention","skillName":"%s"}}\n' "$name"
 done >"$tmp/lookalikes.jsonl"
+
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"<command-message>grill-docs</command-message>\n<command-name>/grill-docs</command-name>\n<command-args>the cache</command-args>"}}' >"$tmp/docs-command.jsonl"
+printf '%s\n' '{"type":"attachment","attachment":{"type":"skill_mention","skillName":"grill:grill-docs"}}' >"$tmp/docs-mention.jsonl"
 
 round='```grill
 {"round":1,"questions":[{"title":"Storage","body":"Where do sessions live?","recommendation":"SQLite","alternatives":["Redis"]}]}
@@ -79,7 +82,7 @@ message="Round 1.
 
 $round"
 
-not_typed="The user didn't type /grill in this session, so the grill TUI stays closed. Ask this round again in the grilling skill's markdown format, and don't write grill blocks in this session."
+not_typed="The user didn't type /grill or /grill-docs in this session, so the grill TUI stays closed. Ask this round again in the grilling skill's markdown format, and don't write grill blocks in this session."
 no_tui="No grill TUI could open (it opens in a split in herdr, tmux, Zellij, WezTerm, kitty or iTerm2, and no \`grill\` is running in another terminal). Ask this round again in the grilling skill's markdown format, and keep that format for the rest of the session."
 no_bun="Bun is not installed, so the grill TUI can't open. Ask this round again in the grilling skill's markdown format, and keep that format for the rest of the session."
 
@@ -146,9 +149,17 @@ new_id pluginmention
 out=$(input "$id" "$tmp/plugin-mention.jsonl" "$message" | no_terminal "$hook"); code=$?
 check "grill:grill skill_mention (plugin), no terminal: markdown fallback" "$(block "$no_tui")" "$out" $code
 
+new_id docscommand
+out=$(input "$id" "$tmp/docs-command.jsonl" "$message" | no_terminal "$hook"); code=$?
+check "/grill-docs command tag, no terminal: markdown fallback" "$(block "$no_tui")" "$out" $code
+
+new_id docsmention
+out=$(input "$id" "$tmp/docs-mention.jsonl" "$message" | no_terminal "$hook"); code=$?
+check "grill:grill-docs skill_mention (plugin), no terminal: markdown fallback" "$(block "$no_tui")" "$out" $code
+
 new_id lookalikes
 out=$(input "$id" "$tmp/lookalikes.jsonl" "$message" | no_terminal "$hook"); code=$?
-check "/grill-me, /grill:grill-me, /other:grill are not /grill" "$(block "$not_typed")" "$out" $code
+check "/grill-me, /other:grill, /grill-with-docs, /grill-docsx and the like are not counted" "$(block "$not_typed")" "$out" $code
 
 out=$(input "" "$tmp/command.jsonl" "$message" | no_terminal "$hook"); code=$?
 check "no session id: exits 0, no output" "" "$out" $code

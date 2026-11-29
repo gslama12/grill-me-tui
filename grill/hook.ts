@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Stop hook for /grill. When Claude's last message ends a round with a grill block, it sends
+// Stop hook for /grill and /grill-docs. When Claude's last message ends a round with a grill block, it sends
 // the round to the grill TUI (opening one in a terminal split if none is running, see launchers.ts),
 // waits for the answers and hands them back to Claude so it can write the next round.
 // Without a grill block it closes the session's TUI, if there is one, and lets Claude stop.
@@ -57,11 +57,12 @@ async function waitForTui(path: string): Promise<Socket | null> {
 
 if (!session) process.exit(0);
 
-// Only a session the user started with /grill gets the TUI. Claude Code records "/grill" at the
+// Only a session the user started with /grill or /grill-docs gets the TUI. Claude Code records "/grill" at the
 // start of a message as a command tag, and later in a message as a skill_mention attachment.
-// Installed as a plugin, the skill is named "grill:grill". Names match exactly, never /grill-me.
+// Installed as a plugin, the skills are named "grill:grill" and "grill:grill-docs". Names match
+// exactly, never /grill-me or /grill-with-docs.
 async function typedGrill(): Promise<boolean> {
-  const names = ["grill", "grill:grill"];
+  const names = ["grill", "grill:grill", "grill-docs", "grill:grill-docs"];
   const transcript = await Bun.file(String(input.transcript_path ?? "")).text().catch(() => "");
   return transcript.split("\n").some((line) => {
     try {
@@ -76,7 +77,7 @@ async function typedGrill(): Promise<boolean> {
 }
 
 // Grilling is over: close the session's own TUI, or tell a manual `grill` (any.sock) that this
-// session is done, so it stops waiting for a next round. Only for /grill sessions, since every
+// session is done, so it stops waiting for a next round. Only for /grill and /grill-docs sessions, since every
 // other session's Stop passes through here too.
 if (!source) {
   const own = await tryConnect(socketPath(session));
@@ -88,7 +89,7 @@ if (!source) {
 const typed = await typedGrill();
 if (!typed) {
   keepGoing(
-    "The user didn't type /grill in this session, so the grill TUI stays closed. Ask this round again " +
+    "The user didn't type /grill or /grill-docs in this session, so the grill TUI stays closed. Ask this round again " +
       "in the grilling skill's markdown format, and don't write grill blocks in this session.",
   );
 }
