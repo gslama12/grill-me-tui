@@ -2,7 +2,8 @@
 // one JSON object per line.
 //   hook -> TUI: {type: "round", ...Round} or {type: "close"} (grilling ended: a session TUI quits,
 //                a manual one stays open and waits for the next session)
-//   TUI -> hook: {type: "answers", text} or {type: "chat"} (the user wants to talk in chat)
+//   TUI -> hook: {type: "answers", text} or {type: "chat"} (the user wants to talk in chat), or
+//                {type: "busy"} and the TUI closes the connection (it is serving another round)
 
 export type Question = {
   title: string;

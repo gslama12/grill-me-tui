@@ -2,8 +2,8 @@
 // The grill TUI: shows a round one question at a time and sends the answers back to the Stop
 // hook. Opened by the hook with --session for one Claude session, it closes when grilling ends.
 // Started by hand as `grill`, it serves every session and keeps running.
-import { createServer, type Socket } from "node:net";
-import { mkdirSync, unlinkSync } from "node:fs";
+import { connect, createServer, type Socket } from "node:net";
+import { mkdirSync, statSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { SOCKET_DIR, socketPath, type Round } from "./shared.ts";
 
@@ -52,13 +52,17 @@ function resolve(item: Item, raw: string): string | null {
   return `"${text}"`;
 }
 
+// The hook checks the round, but strings are forced anyway so no input can crash the TUI.
+const str = (x: unknown) => String(x ?? "");
+
 function startRound(round: Round) {
-  roundNo = round.round ?? roundNo + 1;
-  items = (round.questions ?? []).map((q) => ({
-    title: q.title,
-    body: q.body,
-    options: [q.recommendation, ...(q.alternatives ?? [])],
-    reason: q.reason,
+  roundNo = typeof round.round === "number" ? round.round : roundNo + 1;
+  const questions = Array.isArray(round.questions) ? round.questions.filter((q) => q && typeof q === "object") : [];
+  items = questions.map((q) => ({
+    title: str(q.title),
+    body: str(q.body),
+    options: [str(q.recommendation), ...(Array.isArray(q.alternatives) ? q.alternatives.map(str) : [])],
+    reason: q.reason == null ? undefined : str(q.reason),
     prefill: "A",
     kind: "question" as const,
   }));
@@ -263,26 +267,54 @@ function onKey(key: string) {
   render();
 }
 
-function quit(): never {
+// The inode of the socket this TUI listens on, so it never removes one a newer TUI made.
+let inode: number | undefined;
+
+function quit(code = 0, note?: string): never {
   process.stdout.write("\x1b[?25h\x1b[2J\x1b[H");
+  if (note) console.error(note);
   try {
-    unlinkSync(path);
+    process.stdin.setRawMode(false);
+  } catch {}
+  try {
+    if (inode !== undefined && statSync(path).ino === inode) unlinkSync(path);
   } catch {}
   // The launcher's command to focus Claude's pane again, a JSON argv.
   try {
     const [cmd, ...args] = JSON.parse(arg("return-focus") ?? "[]");
     if (cmd) spawnSync(cmd, args, { stdio: "ignore" });
   } catch {}
-  process.exit(0);
+  process.exit(code);
 }
 
+// A bug must not leave the terminal hidden-cursor and raw, the socket behind, or Claude's pane unfocused.
+process.on("uncaughtException", (error) => quit(1, `grill: ${error?.stack ?? error}`));
+
 mkdirSync(SOCKET_DIR, { recursive: true });
+// Another TUI answering on this path keeps it: this one exits. A socket nobody answers on is left over.
+const taken = await new Promise<boolean>((resolve) => {
+  const probe = connect(path);
+  probe.once("connect", () => {
+    probe.destroy();
+    resolve(true);
+  });
+  probe.once("error", () => resolve(false));
+});
+if (taken) {
+  console.error(`A grill TUI is already listening on ${path}.`);
+  process.exit(1);
+}
 try {
   unlinkSync(path);
 } catch {}
 
 createServer((socket) => {
-  if (client) return socket.destroy(); // busy with another session's round
+  socket.on("error", () => {});
+  if (client) {
+    // Busy with another session's round: say so, and read what the hook sends until it hangs up.
+    socket.resume();
+    return socket.end(JSON.stringify({ type: "busy" }) + "\n");
+  }
   client = socket;
   let buffer = "";
   socket.setEncoding("utf8");
@@ -290,8 +322,15 @@ createServer((socket) => {
     buffer += chunk;
     let end;
     while ((end = buffer.indexOf("\n")) >= 0) {
-      const message = JSON.parse(buffer.slice(0, end));
+      const line = buffer.slice(0, end);
       buffer = buffer.slice(end + 1);
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue; // not a message: ignored
+      }
+      if (!message || typeof message !== "object") continue;
       if (message.type === "round") startRound(message);
       if (message.type === "close") {
         if (!manual) quit();
@@ -311,8 +350,9 @@ createServer((socket) => {
       render();
     }
   });
-  socket.on("error", () => {});
-}).listen(path);
+}).listen(path, () => {
+  inode = statSync(path).ino;
+});
 
 process.stdin.setRawMode(true);
 process.stdin.setEncoding("utf8");
