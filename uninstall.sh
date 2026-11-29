@@ -33,17 +33,20 @@ unlink_ours() {
   fi
 }
 
+# Settings first: if they can't be changed, the links stay, so the Stop hook never points at nothing.
+if command -v bun >/dev/null 2>&1; then
+  bun "$repo/scripts/settings.ts" uninstall "$config/settings.json"
+elif grep -q '/grill/hook\.' "$config/settings.json" 2>/dev/null; then
+  echo "error: bun is not installed, so the Stop hook can't be removed from $config/settings.json." >&2
+  echo "Nothing was changed. Install bun, or remove the hook that runs .../grill/hook.sh (and, if you" >&2
+  echo "like, env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP) by hand, then run uninstall.sh again." >&2
+  exit 1
+fi
+
 unlink_ours "$config/grill"
 unlink_ours "$config/skills/grill"
 unlink_ours "$config/skills/grill-docs"
 unlink_ours "$HOME/.local/bin/grill"
-
-if command -v bun >/dev/null 2>&1; then
-  bun "$repo/scripts/settings.ts" uninstall "$config/settings.json"
-else
-  echo "warning: bun is not installed, so $config/settings.json was not changed. Remove the Stop hook"
-  echo "that runs .../grill/hook.sh and, if you like, env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP by hand."
-fi
 
 echo
 echo "grill is uninstalled. Restart Claude Code to unload the hook."
